@@ -1,8 +1,8 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
-title: "SmartVision: image statistics dashboard (Streamlit)"
-version: 0.1.0
-date-released: 2026-11-25
+title: "SmartVision: a local dashboard for three trained image models (chest X-ray findings, fracture check, jersey numbers)"
+version: 0.2.0
+date-released: 2026-12-12
 type: software
 license: MIT
 repository-code: "https://github.com/MHKhan50/SmartVision-AI-DeepLearning"
@@ -11,8 +11,16 @@ authors:
     given-names: Muzammal
     affiliation: "Independent researcher, Glasgow, United Kingdom"
     orcid: "https://orcid.org/0009-0001-2570-5686"
+abstract: >-
+  Streamlit dashboard that runs three released ONNX image models locally with their projects' own preprocessing and
+  calibration: a DenseNet121 chest X-ray classifier for 14 NIH ChestX-ray14 findings with class activation maps, a
+  ConvNeXt-Tiny FracAtlas fracture classifier with temperature scaling and a refer-when-unsure rule, and JerseyNet, a
+  jersey-number detector trained from scratch. Research use only; not a medical device.
 keywords:
   - computer vision
-  - image analysis
+  - medical imaging
+  - chest X-ray
+  - fracture detection
+  - object detection
+  - ONNX Runtime
   - Streamlit
-  - education

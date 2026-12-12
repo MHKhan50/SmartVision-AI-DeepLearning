@@ -1,80 +1,56 @@
-# SmartVision AI
+# SmartVision
 
-**Status:** teaching and portfolio project. It measures image statistics; it does not contain a trained neural network.
+**Three of my trained image models in one local dashboard**: a chest X-ray classifier for 14 findings, a bone
+fracture check, and a jersey-number detector. Each page runs the released ONNX export of one research project, with
+that project's own preprocessing, calibration and decision rules, on your computer with ONNX Runtime.
 
-A beginner-friendly Python + Streamlit computer-vision dashboard.
+**Research use only.** The two X-ray models are not medical devices and give no diagnosis.
 
-## Features
-- Upload JPG, JPEG and PNG images
-- Image dimensions, brightness and contrast analysis
-- RGB channel statistics
-- Rule-based demo classification workflow
-- Local analysis history with clear-history option
+| Page | Model | Output | Project, results and paper |
+|---|---|---|---|
+| Chest X-ray: 14 findings | DenseNet121, NIH ChestX-ray14 (patient-wise split) | Platt-calibrated probability for each finding, shown against its NIH prevalence; class activation map per finding | [lung-disease-classification](https://github.com/MHKhan50/lung-disease-classification) |
+| Fracture check | ConvNeXt-Tiny, FracAtlas | Temperature-scaled fracture probability, validation threshold, and "unsure: refer" when confidence is below the project's cut-off | [fracatlas-fracture-benchmark](https://github.com/MHKhan50/fracatlas-fracture-benchmark) |
+| Jersey numbers | JerseyNet, a centre-point detector trained from scratch | Boxes around jersey numbers with an adjustable threshold (default 0.35, chosen on validation images) | [jersey-number-detection](https://github.com/MHKhan50/jersey-number-detection) |
+| Image quality | none | Size, brightness, contrast and colour means, with a local history | this repository |
 
-## Important limitation
-This starter project does **not** contain a trained neural network and does not identify real objects. The demo category is based only on manually selected brightness and contrast values. For a genuine classification research project, add a labelled dataset and train/evaluate a model before describing it as an AI image classifier.
+Images never leave the computer. The model weights (about 28 MB, 110 MB and 2 MB) are downloaded once from the
+projects' Hugging Face pages into `~/.cache/smartvision` (change with `SMARTVISION_CACHE`).
 
-## Requirements
-- Python 3.10 or newer
-- Visual Studio Code
-- Python extension for VS Code
+## Run
 
-## Run on Windows
-Open this folder in VS Code, then open Terminal → New Terminal:
-
-```powershell
-py -m venv .venv
-.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-streamlit run app.py
-```
-
-## Run on macOS / Linux
 ```bash
 python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-streamlit run app.py
+source .venv/bin/activate          # Windows: .venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+streamlit run app.py               # opens http://localhost:8501
 ```
 
-Open the local URL shown in the terminal, normally `http://localhost:8501`.
+## Code
 
-## Tests
+| File | Role |
+|---|---|
+| `src/models.py` | Download and cache, preprocessing, calibration and decoding for the three models |
+| `src/vision.py`, `src/history.py` | Image-quality statistics and their local history |
+| `app.py` | Streamlit dashboard |
+| `tests/` | Preprocessing, calibration, the fracture decision rule and the jersey decoder, against stand-in sessions with the released models' input and output names |
 
 ```bash
-python -m pip install pytest
+pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-## Folder structure
-```text
-SmartVision_AI/
-├── app.py
-├── requirements.txt
-├── README.md
-├── analysis_history.json  (created at run time, not in git)
-├── tests/
-└── src/
-    ├── __init__.py
-    ├── vision.py
-    └── history.py
-```
-
-## Suggested academic extensions
-1. Train a CNN or transfer-learning classifier on a documented, licensed dataset.
-2. Add train/validation/test splits and reproducible random seeds.
-3. Report precision, recall, macro-F1 and a confusion matrix.
-4. Evaluate inference latency and calibration.
-5. Test on images from a different source to measure generalization.
+The preprocessing reproduces each project's browser demo (Pillow bilinear resizing, the same letterboxing and
+padding, the same normalisation), so the probabilities and boxes here should match those demos for the same image.
 
 ## How to cite
 
 ```bibtex
 @software{hussain2026smartvision,
-  author = {Hussain, Muzammal},
-  title  = {{SmartVision: image statistics dashboard}},
-  year   = {2026},
-  url    = {https://github.com/MHKhan50/SmartVision-AI-DeepLearning}
+  author  = {Hussain, Muzammal},
+  title   = {{SmartVision: a local dashboard for three trained image models (chest X-ray findings, fracture check, jersey numbers)}},
+  year    = {2026},
+  version = {0.2.0},
+  url     = {https://github.com/MHKhan50/SmartVision-AI-DeepLearning}
 }
 ```
 
@@ -85,5 +61,4 @@ ORCID: [0009-0001-2570-5686](https://orcid.org/0009-0001-2570-5686)
 
 ## Licence
 
-MIT. See `LICENSE`.
-
+MIT for this code. Each model keeps the licence and dataset terms of its own project.

@@ -13,18 +13,3 @@ def analyse_image(image):
         "blue_mean": round(float(arr[:, :, 2].mean()), 4),
         "note": "Basic pixel statistics only; no object recognition is performed."
     }
-
-def demo_classify(brightness, contrast):
-    if brightness < 0.25:
-        label = "Low-light image"
-        score = min(0.95, 0.60 + (0.25 - brightness))
-        explanation = "The brightness value is low. Consider checking exposure or lighting."
-    elif contrast > 0.60:
-        label = "High-contrast image"
-        score = min(0.95, 0.60 + (contrast - 0.60))
-        explanation = "The contrast value is high. Check for harsh shadows or strong highlights."
-    else:
-        label = "Balanced image"
-        score = 0.70
-        explanation = "The selected brightness and contrast fall within the demo's balanced range."
-    return label, float(score), explanation

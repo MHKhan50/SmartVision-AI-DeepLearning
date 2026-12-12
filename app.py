@@ -1,68 +1,117 @@
-import streamlit as st
 import pandas as pd
+import streamlit as st
 from PIL import Image
-from src.vision import analyse_image, demo_classify
-from src.history import add_record, load_history, clear_history
 
-st.set_page_config(page_title="SmartVision AI", page_icon="👁️", layout="wide")
-st.title("👁️ SmartVision AI")
-st.caption("Image intelligence and classification research prototype")
-st.info("This is an educational prototype. Its built-in classifier uses simple image features, not a trained deep-learning model. Do not use it for safety-critical decisions.")
+from src import models
+from src.history import add_record, clear_history, load_history
+from src.vision import analyse_image
 
-st.sidebar.header("Navigation")
-page = st.sidebar.radio("Go to", ["Image Analysis", "Demo Classifier", "History", "About"])
+st.set_page_config(page_title="SmartVision", page_icon="👁️", layout="wide")
+st.title("SmartVision")
+st.caption("Three trained image models in one local dashboard: chest X-ray findings, bone fracture check, jersey numbers")
+st.info("Research use only. The X-ray models are not medical devices and give no diagnosis. Images stay on this "
+        "computer; only the model weights are downloaded, once.")
 
-if page == "Image Analysis":
-    st.subheader("Upload an image")
-    uploaded = st.file_uploader("Choose JPG, JPEG or PNG", type=["jpg", "jpeg", "png"])
-    if uploaded:
-        image = Image.open(uploaded).convert("RGB")
-        st.image(image, caption="Uploaded image", use_container_width=True)
-        result = analyse_image(image)
+PAGES = ["Chest X-ray: 14 findings", "Fracture check", "Jersey numbers", "Image quality", "History", "About"]
+page = st.sidebar.radio("Model", PAGES)
+
+
+@st.cache_resource(show_spinner="Downloading the model (first time only)…")
+def load(name):
+    return models.session(name)
+
+
+@st.cache_resource(show_spinner=False)
+def fracture_cfg():
+    return models.fracture_config()
+
+
+def upload(label="Choose a JPG or PNG image"):
+    f = st.file_uploader(label, type=["jpg", "jpeg", "png"])
+    return (Image.open(f), f.name) if f else (None, None)
+
+
+if page == PAGES[0]:
+    st.subheader("Chest X-ray: 14 findings (DenseNet121, NIH ChestX-ray14)")
+    st.write("Upload a frontal chest X-ray. Each probability is calibrated on the NIH validation split and shown next to "
+             "how common that finding is in the NIH test set. The heat map shows where the network looked.")
+    img, name = upload()
+    if img:
+        r = models.cxr_predict(load("chest_xray"), img)
+        left, right = st.columns([3, 2])
+        with left:
+            df = pd.DataFrame(r["rows"])
+            st.dataframe(df.style.format({"probability": "{:.1%}", "nih_prevalence": "{:.1%}", "times_prevalence": "{:.1f}×"}),
+                         use_container_width=True, hide_index=True)
+        with right:
+            k = st.selectbox("Heat map for", [row["finding"] for row in r["rows"]])
+            st.image(models.cam_overlay(img, r["cams"][models.CXR_LABELS.index(k)]), use_container_width=True)
+        st.caption("A probability several times the prevalence means the image looks more like the training images with "
+                   "that label, not that the finding is present.")
+
+elif page == PAGES[1]:
+    st.subheader("Fracture check (ConvNeXt-Tiny, FracAtlas)")
+    st.write("Upload a hand, leg, hip or shoulder X-ray. The model answers only when it is confident; otherwise it says "
+             "it would refer the image.")
+    img, name = upload()
+    if img:
+        cfg = fracture_cfg()
+        v = models.fracture_predict(load("fracture"), img, cfg)
+        a, b = st.columns([2, 3])
+        a.image(img, use_container_width=True)
+        title = {"fracture": "Fracture likely", "none": "No fracture found", "refer": "Unsure: refer"}[v["kind"]]
+        (b.error if v["kind"] == "fracture" else b.warning if v["kind"] == "refer" else b.success)(title)
+        b.metric("Calibrated probability of fracture", f"{v['probability']:.1%}")
+        b.write(f"Decision threshold (chosen on validation images): {v['threshold']:.2f}. The model refers any image "
+                f"where its confidence is below {v['refer_below']:.2f}; here it is {v['confidence']:.2f}.")
+
+elif page == PAGES[2]:
+    st.subheader("Jersey numbers (JerseyNet, trained from scratch)")
+    st.write("Upload a match photo. JerseyNet draws a box around each jersey number it finds.")
+    img, name = upload()
+    if img:
+        dets = models.jersey_predict(load("jersey"), img)
+        thr = st.slider("Confidence threshold", 0.05, 0.9, models.JERSEY_DEFAULT_THRESHOLD, 0.01,
+                        help="0.35 gave the best balance of hits and false alarms on the validation images.")
+        shown = [d for d in dets if d["score"] >= thr]
+        st.image(models.draw_boxes(img, dets, thr), use_container_width=True)
+        st.write(f"{len(shown)} number(s) found above {thr:.2f}.")
+        if shown:
+            st.dataframe(pd.DataFrame(shown).round(3), use_container_width=True, hide_index=True)
+
+elif page == PAGES[3]:
+    st.subheader("Image quality")
+    img, name = upload()
+    if img:
+        img = img.convert("RGB")
+        st.image(img, caption="Uploaded image", use_container_width=True)
+        result = analyse_image(img)
         a, b, c = st.columns(3)
-        a.metric("Image width", f'{result["width"]} px')
-        b.metric("Image height", f'{result["height"]} px')
+        a.metric("Width", f'{result["width"]} px'); b.metric("Height", f'{result["height"]} px')
         c.metric("Brightness", f'{result["brightness"]:.3f}')
-        st.subheader("Image quality report")
         st.json(result)
-        add_record(uploaded.name, result["width"], result["height"], result["brightness"], result["contrast"])
-        st.caption("Quality analysis only: no semantic object detection is performed on this page.")
+        add_record(name, result["width"], result["height"], result["brightness"], result["contrast"])
 
-elif page == "Demo Classifier":
-    st.subheader("Rule-based demo classification")
-    st.write("This demo illustrates a prediction workflow using image statistics. It does not recognize actual image contents.")
-    brightness = st.slider("Brightness", 0.0, 1.0, 0.50, 0.01)
-    contrast = st.slider("Contrast", 0.0, 1.0, 0.25, 0.01)
-    label, score, explanation = demo_classify(brightness, contrast)
-    x, y = st.columns(2)
-    x.metric("Demo category", label)
-    y.metric("Heuristic score", f"{score:.1%}")
-    st.progress(score)
-    st.write(explanation)
-    st.warning("The score is a rule-based illustrative value, not a calibrated probability.")
-
-elif page == "History":
-    st.subheader("Recent image analysis history")
+elif page == PAGES[4]:
+    st.subheader("Recent image-quality checks")
     records = load_history()
     if records:
         st.dataframe(pd.DataFrame(records), use_container_width=True, hide_index=True)
         if st.button("Clear history"):
-            clear_history()
-            st.rerun()
+            clear_history(); st.rerun()
     else:
-        st.write("No analyses saved yet. Upload an image in Image Analysis.")
+        st.write("Nothing saved yet.")
 
 else:
-    st.subheader("Project overview")
+    st.subheader("About")
     st.markdown("""
-    **SmartVision AI** is a starter project for learning computer vision application development.
+Each page runs one released model from its own research project, with that project's preprocessing and calibration:
 
-    Modules:
-    - Image loading and preprocessing
-    - Brightness and contrast analysis
-    - Rule-based demo prediction workflow
-    - Local analysis history
-    - Streamlit dashboard
+| Page | Model | Project |
+|---|---|---|
+| Chest X-ray | DenseNet121, NIH ChestX-ray14, Platt-calibrated, class activation maps | [lung-disease-classification](https://github.com/MHKhan50/lung-disease-classification) |
+| Fracture check | ConvNeXt-Tiny, FracAtlas, temperature-scaled, refers when unsure | [fracatlas-fracture-benchmark](https://github.com/MHKhan50/fracatlas-fracture-benchmark) |
+| Jersey numbers | JerseyNet centre-point detector, trained from scratch | [jersey-number-detection](https://github.com/MHKhan50/jersey-number-detection) |
 
-    **Suggested research extension:** integrate a properly trained and validated image classifier, document the dataset and licensing, and evaluate macro-F1, precision, recall, confusion matrix, latency and calibration.
-    """)
+Results, test sets and limits are in each project's README and paper.
+""")

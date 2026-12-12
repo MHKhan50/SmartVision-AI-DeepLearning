@@ -1,0 +1,92 @@
+import json
+import types
+
+import numpy as np
+import pytest
+from PIL import Image
+
+from src import models
+
+FRAC_CFG = {"size": 384, "mean": list(models.IMAGENET_MEAN), "std": list(models.IMAGENET_STD), "temperature": 1.5,
+            "threshold": 0.4, "refer_below_confidence": 0.8}
+
+
+class FakeSession:
+    """Stands in for onnxruntime.InferenceSession: same input name and output names as the released models."""
+
+    def __init__(self, outputs, expect_shape):
+        self.outputs, self.expect_shape, self.seen = outputs, expect_shape, None
+
+    def get_outputs(self):
+        return [types.SimpleNamespace(name=k) for k in self.outputs]
+
+    def run(self, _names, feeds):
+        x = feeds["image"]
+        assert x.dtype == np.float32 and x.shape == self.expect_shape
+        self.seen = x
+        return [self.outputs[k] for k in self.outputs]
+
+
+def _img(w=300, h=200, value=128):
+    return Image.fromarray(np.full((h, w, 3), value, np.uint8))
+
+
+def test_cxr_input_and_calibration():
+    x = models.cxr_input(_img())
+    assert x.shape == (1, 3, 224, 224)
+    np.testing.assert_allclose(x[0, :, 0, 0], [(128 / 255 - m) / s for m, s in zip(models.IMAGENET_MEAN, models.IMAGENET_STD)], rtol=1e-5)
+    p = models.cxr_calibrate(np.full(14, 0.5))  # logit 0 -> sigmoid(b)
+    np.testing.assert_allclose(p, 1 / (1 + np.exp(-models.CXR_B)))
+    assert np.all(np.diff(models.cxr_calibrate(np.array([[0.1] * 14, [0.9] * 14]))[:, 0]) > 0)
+
+
+def test_cxr_predict_sorted_and_cam():
+    raw = np.linspace(0.05, 0.95, 14, dtype=np.float32)[None]
+    s = FakeSession({"probs": raw, "cams": np.random.default_rng(0).random((1, 14, 7, 7), dtype=np.float32)}, (1, 3, 224, 224))
+    r = models.cxr_predict(s, _img())
+    probs = [row["probability"] for row in r["rows"]]
+    assert probs == sorted(probs, reverse=True) and len(probs) == 14
+    assert {row["finding"] for row in r["rows"]} == set(models.CXR_LABELS)
+    ov = models.cam_overlay(_img(), r["cams"][0])
+    assert ov.size == (448, 448) and ov.mode == "RGB"
+
+
+def test_fracture_letterbox_and_verdict():
+    x = models.fracture_input(_img(400, 200, 255), FRAC_CFG)
+    assert x.shape == (1, 3, 384, 384)
+    white = (1 - models.IMAGENET_MEAN[0]) / models.IMAGENET_STD[0]; black = -models.IMAGENET_MEAN[0] / models.IMAGENET_STD[0]
+    assert x[0, 0, 0, 0] == pytest.approx(black, abs=1e-5)       # padding above the image
+    assert x[0, 0, 192, 192] == pytest.approx(white, abs=1e-5)   # image in the middle
+    assert models.fracture_verdict(0.0, FRAC_CFG)["kind"] == "refer"           # p = 0.5, unsure
+    assert models.fracture_verdict(6.0, FRAC_CFG)["kind"] == "fracture"
+    assert models.fracture_verdict(-6.0, FRAC_CFG)["kind"] == "none"
+    s = FakeSession({"logit": np.array([[3.0]], np.float32)}, (1, 3, 384, 384))
+    v = models.fracture_predict(s, _img(), FRAC_CFG)
+    assert v["probability"] == pytest.approx(1 / (1 + np.exp(-2.0)))
+
+
+def test_jersey_letterbox_padding():
+    x, box = models.jersey_input(_img(768, 384, 128))
+    assert x.shape == (1, 3, 384, 384) and box["scale"] == 0.5 and (box["pad_x"], box["pad_y"]) == (0, 96)
+    assert x[0, 0, 0, 0] == pytest.approx((114 / 255 - 0.5) / 0.25, abs=1e-5)
+
+
+def test_jersey_decode_one_peak_back_to_original_pixels():
+    m = 96
+    heat = np.full((1, 1, m, m), -10.0, np.float32); heat[0, 0, 40, 30] = 3.0
+    wh = np.zeros((1, 2, m, m), np.float32); wh[0, :, 40, 30] = (10, 20)
+    off = np.zeros((1, 2, m, m), np.float32); off[0, :, 40, 30] = (0.5, 0.25)
+    box = {"scale": 0.5, "pad_x": 0, "pad_y": 96}
+    d = models.jersey_decode(heat, wh, off, box, top_k=1)[0]
+    assert d["score"] == pytest.approx(1 / (1 + np.exp(-3)))
+    cx, cy = 30.5, 40.25
+    assert d["x1"] == pytest.approx(((cx - 5) * 4 - 0) / 0.5) and d["y2"] == pytest.approx(((cy + 10) * 4 - 96) / 0.5)
+    s = FakeSession({"heatmap": heat, "wh": wh, "offset": off}, (1, 3, 384, 384))
+    dets = models.jersey_predict(s, _img(768, 384))
+    assert dets[0]["score"] == pytest.approx(d["score"])
+    assert models.draw_boxes(_img(768, 384), dets, 0.35).size == (768, 384)
+
+
+def test_fetch_uses_cache(tmp_path):
+    (tmp_path / "w.onnx").write_bytes(b"x")
+    assert models.fetch("https://example.invalid/a/w.onnx", tmp_path) == tmp_path / "w.onnx"
