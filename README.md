@@ -1,5 +1,7 @@
 # SmartVision
 
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25137034.svg)](https://doi.org/10.5281/zenodo.25137034)
+
 **Four of my trained image models in one local dashboard**: a chest X-ray classifier for 14 findings, a bone
 fracture check, a jersey-number detector and a leaf-disease classifier. Each page runs the released ONNX export of one research project, with
 that project's own preprocessing, calibration and decision rules, on your computer with ONNX Runtime.
