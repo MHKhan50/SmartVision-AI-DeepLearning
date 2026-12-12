@@ -13,7 +13,7 @@ that project's own preprocessing, calibration and decision rules, on your comput
 | Jersey numbers | JerseyNet, a centre-point detector trained from scratch | Boxes around jersey numbers with an adjustable threshold (default 0.35, chosen on validation images) | [jersey-number-detection](https://github.com/MHKhan50/jersey-number-detection) |
 | Image quality | none | Size, brightness, contrast and colour means, with a local history | this repository |
 
-Images never leave the computer. The model weights (about 28 MB, 110 MB and 2 MB) are downloaded once from the
+Images never leave the computer. The model weights are downloaded once from the
 projects' Hugging Face pages into `~/.cache/smartvision` (change with `SMARTVISION_CACHE`).
 
 ## Run
