@@ -8,11 +8,11 @@ from src.vision import analyse_image
 
 st.set_page_config(page_title="SmartVision", page_icon="👁️", layout="wide")
 st.title("SmartVision")
-st.caption("Three trained image models in one local dashboard: chest X-ray findings, bone fracture check, jersey numbers")
+st.caption("Four trained image models in one local dashboard: chest X-ray findings, bone fracture check, jersey numbers, leaf disease")
 st.info("Research use only. The X-ray models are not medical devices and give no diagnosis. Images stay on this "
         "computer; only the model weights are downloaded, once.")
 
-PAGES = ["Chest X-ray: 14 findings", "Fracture check", "Jersey numbers", "Image quality", "History", "About"]
+PAGES = ["Chest X-ray: 14 findings", "Fracture check", "Jersey numbers", "Leaf disease", "Image quality", "History", "About"]
 page = st.sidebar.radio("Model", PAGES)
 
 
@@ -24,6 +24,11 @@ def load(name):
 @st.cache_resource(show_spinner=False)
 def fracture_cfg():
     return models.fracture_config()
+
+
+@st.cache_resource(show_spinner=False)
+def leaf_meta():
+    return models.leaf_meta()
 
 
 def upload(label="Choose a JPG or PNG image"):
@@ -80,6 +85,23 @@ elif page == PAGES[2]:
             st.dataframe(pd.DataFrame(shown).round(3), use_container_width=True, hide_index=True)
 
 elif page == PAGES[3]:
+    st.subheader("Leaf disease (EfficientNet-B0 x 3 seeds, PlantDoc)")
+    st.write("Upload a field photo of a leaf. The model names the crop and the disease only when it is confident enough; "
+             "otherwise it says to ask an agronomist.")
+    img, name = upload()
+    if img:
+        r = models.leaf_predict(load("leaf"), img, leaf_meta())
+        a, b = st.columns([2, 3])
+        a.image(img, use_container_width=True)
+        {"confident": b.success, "probably": b.warning, "unsure": b.info}[r["level"]](r["headline"])
+        b.write(r["note"])
+        c1, c2 = b.columns(2)
+        c1.metric("Likely crop", r["crop"].capitalize(), f"{r['crop_probability']:.0%}", delta_color="off")
+        hp = r["healthy_probability"]
+        c2.metric("Healthy or diseased", "Healthy" if hp >= 0.5 else "Diseased", f"{max(hp, 1 - hp):.0%}", delta_color="off")
+        b.dataframe(pd.DataFrame(r["top"]).style.format({"probability": "{:.1%}"}), use_container_width=True, hide_index=True)
+
+elif page == PAGES[4]:
     st.subheader("Image quality")
     img, name = upload()
     if img:
@@ -92,7 +114,7 @@ elif page == PAGES[3]:
         st.json(result)
         add_record(name, result["width"], result["height"], result["brightness"], result["contrast"])
 
-elif page == PAGES[4]:
+elif page == PAGES[5]:
     st.subheader("Recent image-quality checks")
     records = load_history()
     if records:
@@ -112,6 +134,7 @@ Each page runs one released model from its own research project, with that proje
 | Chest X-ray | DenseNet121, NIH ChestX-ray14, Platt-calibrated, class activation maps | [lung-disease-classification](https://github.com/MHKhan50/lung-disease-classification) |
 | Fracture check | ConvNeXt-Tiny, FracAtlas, temperature-scaled, refers when unsure | [fracatlas-fracture-benchmark](https://github.com/MHKhan50/fracatlas-fracture-benchmark) |
 | Jersey numbers | JerseyNet centre-point detector, trained from scratch | [jersey-number-detection](https://github.com/MHKhan50/jersey-number-detection) |
+| Leaf disease | EfficientNet-B0, three seeds averaged, PlantDoc, confidence levels for advice | [smart-farming-advisory-agents](https://github.com/MHKhan50/smart-farming-advisory-agents) |
 
 Results, test sets and limits are in each project's README and paper.
 """)

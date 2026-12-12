@@ -1,7 +1,7 @@
 # SmartVision
 
-**Three of my trained image models in one local dashboard**: a chest X-ray classifier for 14 findings, a bone
-fracture check, and a jersey-number detector. Each page runs the released ONNX export of one research project, with
+**Four of my trained image models in one local dashboard**: a chest X-ray classifier for 14 findings, a bone
+fracture check, a jersey-number detector and a leaf-disease classifier. Each page runs the released ONNX export of one research project, with
 that project's own preprocessing, calibration and decision rules, on your computer with ONNX Runtime.
 
 **Research use only.** The two X-ray models are not medical devices and give no diagnosis.
@@ -11,6 +11,7 @@ that project's own preprocessing, calibration and decision rules, on your comput
 | Chest X-ray: 14 findings | DenseNet121, NIH ChestX-ray14 (patient-wise split) | Platt-calibrated probability for each finding, shown against its NIH prevalence; class activation map per finding | [lung-disease-classification](https://github.com/MHKhan50/lung-disease-classification) |
 | Fracture check | ConvNeXt-Tiny, FracAtlas | Temperature-scaled fracture probability, validation threshold, and "unsure: refer" when confidence is below the project's cut-off | [fracatlas-fracture-benchmark](https://github.com/MHKhan50/fracatlas-fracture-benchmark) |
 | Jersey numbers | JerseyNet, a centre-point detector trained from scratch | Boxes around jersey numbers with an adjustable threshold (default 0.35, chosen on validation images) | [jersey-number-detection](https://github.com/MHKhan50/jersey-number-detection) |
+| Leaf disease | EfficientNet-B0, three seeds averaged, PlantDoc | Crop and disease, named only above confidence levels set on test photos; otherwise "ask an agronomist" | [smart-farming-advisory-agents](https://github.com/MHKhan50/smart-farming-advisory-agents) |
 | Image quality | none | Size, brightness, contrast and colour means, with a local history | this repository |
 
 Images never leave the computer. The model weights are downloaded once from the
@@ -29,10 +30,10 @@ streamlit run app.py               # opens http://localhost:8501
 
 | File | Role |
 |---|---|
-| `src/models.py` | Download and cache, preprocessing, calibration and decoding for the three models |
+| `src/models.py` | Download and cache, preprocessing, calibration and decoding for the four models |
 | `src/vision.py`, `src/history.py` | Image-quality statistics and their local history |
 | `app.py` | Streamlit dashboard |
-| `tests/` | Preprocessing, calibration, the fracture decision rule and the jersey decoder, against stand-in sessions with the released models' input and output names |
+| `tests/` | Preprocessing, calibration, the fracture and leaf decision rules and the jersey decoder, against stand-in sessions with the released models' input and output names |
 
 ```bash
 pip install -r requirements-dev.txt
@@ -47,7 +48,7 @@ padding, the same normalisation), so the probabilities and boxes here should mat
 ```bibtex
 @software{hussain2026smartvision,
   author  = {Hussain, Muzammal},
-  title   = {{SmartVision: a local dashboard for three trained image models (chest X-ray findings, fracture check, jersey numbers)}},
+  title   = {{SmartVision: a local dashboard for four trained image models (chest X-ray findings, fracture check, jersey numbers, leaf disease)}},
   year    = {2026},
   version = {0.2.0},
   url     = {https://github.com/MHKhan50/SmartVision-AI-DeepLearning}

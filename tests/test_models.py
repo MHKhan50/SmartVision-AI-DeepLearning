@@ -90,3 +90,32 @@ def test_jersey_decode_one_peak_back_to_original_pixels():
 def test_fetch_uses_cache(tmp_path):
     (tmp_path / "w.onnx").write_bytes(b"x")
     assert models.fetch("https://example.invalid/a/w.onnx", tmp_path) == tmp_path / "w.onnx"
+
+
+LEAF_META = {"classes": ["Apple leaf", "Apple Scab Leaf", "Tomato leaf", "Tomato Septoria leaf spot"],
+             "healthy": ["Apple leaf", "Tomato leaf"], "crops": ["apple", "apple", "tomato", "tomato"],
+             "thresholds": {"90%": 0.7, "80%": 0.5}, "policies": {"90%": {"acc_answered": 0.9}, "80%": {"acc_answered": 0.8}}}
+
+
+def test_leaf_input_resize_and_crop():
+    x = models.leaf_input(_img(600, 300))
+    assert x.shape == (1, 3, 256, 256)
+    np.testing.assert_allclose(x[0, :, 0, 0], [(128 / 255 - m) / s for m, s in zip(models.IMAGENET_MEAN, models.IMAGENET_STD)], rtol=1e-5)
+
+
+def test_leaf_advice_levels_and_crop():
+    r = models.leaf_advice([0.02, 0.03, 0.05, 0.90], LEAF_META)
+    assert r["level"] == "confident" and r["headline"] == "Tomato Septoria leaf spot" and r["crop"] == "tomato"
+    assert r["healthy_probability"] == pytest.approx(0.07)
+    assert models.leaf_advice([0.1, 0.6, 0.2, 0.1], LEAF_META)["level"] == "probably"
+    assert models.leaf_advice([0.3, 0.3, 0.2, 0.2], LEAF_META)["headline"] == "Not sure: ask an agronomist"
+    assert models.leaf_pretty("Apple leaf", LEAF_META) == "Apple: healthy leaf"
+    s = FakeSession({"probs": np.array([[0.02, 0.03, 0.05, 0.90]], np.float32)}, (1, 3, 256, 256))
+    assert models.leaf_predict(s, _img(), LEAF_META)["level"] == "confident"
+
+
+def test_leaf_meta_parses_js(tmp_path, monkeypatch):
+    (tmp_path / "meta.js").write_text("export const META = " + json.dumps(LEAF_META) + ";\n")
+    monkeypatch.setattr(models, "CACHE", tmp_path)
+    monkeypatch.setattr(models, "fetch", lambda url, cache=tmp_path: tmp_path / url.split("/")[-1])
+    assert models.leaf_meta()["thresholds"]["90%"] == 0.7

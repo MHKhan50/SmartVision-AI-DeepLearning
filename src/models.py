@@ -10,6 +10,8 @@ browser demo), so the numbers here should match those demos.
               "refer" rule when unsure (github.com/MHKhan50/fracatlas-fracture-benchmark)
   jersey      JerseyNet, a centre-point detector trained from scratch: boxes around jersey numbers
               (github.com/MHKhan50/jersey-number-detection)
+  leaf        three EfficientNet-B0 seeds on PlantDoc, averaged: crop and leaf disease from a field photo, with
+              confidence levels that say when to ask an agronomist (github.com/MHKhan50/smart-farming-advisory-agents)
 
 Research use only. The two X-ray models are not medical devices and give no diagnosis.
 """
@@ -33,6 +35,8 @@ FILES = {
     "fracture": {"model": f"{HF}/MHkhan50/fracatlas-convnext-tiny/resolve/main/convnext_tiny_fracatlas.onnx",
                  "config": f"{HF}/MHkhan50/fracatlas-convnext-tiny/resolve/main/config.json"},
     "jersey": {"model": f"{HF}/spaces/MHkhan50/jersey-number-detection/resolve/main/jerseynet.onnx"},
+    "leaf": {"model": f"{HF}/spaces/MHkhan50/leaf-check/resolve/main/plantdoc_effb0_ensemble.onnx",
+             "meta": f"{HF}/spaces/MHkhan50/leaf-check/resolve/main/meta.js"},
 }
 
 # Chest X-ray: per-finding Platt parameters fitted on the NIH validation split, and NIH test prevalence
@@ -180,3 +184,60 @@ def draw_boxes(img: Image.Image, dets: list[dict], threshold: float) -> Image.Im
         d.rectangle([b["x1"], b["y1"], b["x2"], b["y2"]], outline=(31, 95, 191), width=lw)
         d.text((b["x1"] + 3, max(0, b["y1"] - 12)), f"{i} {b['score']:.2f}", fill=(242, 193, 46))
     return im
+
+
+# ----------------------------------------------------------------------------------------------- leaf disease
+LEAF_SHORT, LEAF_SIZE = 288, 256
+
+
+def leaf_meta() -> dict:
+    """Classes, healthy classes, crops, confidence thresholds and their test accuracy, from the Space's meta.js."""
+    txt = fetch(FILES["leaf"]["meta"]).read_text()
+    return json.loads(txt.split("=", 1)[1].strip().rstrip(";"))
+
+
+def leaf_input(img: Image.Image) -> np.ndarray:
+    """torchvision Resize(288) (shorter side, bilinear with antialiasing), CenterCrop(256), ImageNet normalisation."""
+    rgb = img.convert("RGB"); w, h = rgb.size
+    ow, oh = (LEAF_SHORT, int(LEAF_SHORT * h / w)) if w <= h else (int(LEAF_SHORT * w / h), LEAF_SHORT)
+    r = rgb.resize((ow, oh), Image.BILINEAR)
+    top, left = int(round((oh - LEAF_SIZE) / 2.0)), int(round((ow - LEAF_SIZE) / 2.0))
+    a = np.asarray(r.crop((left, top, left + LEAF_SIZE, top + LEAF_SIZE)), np.float32) / 255.0
+    a = (a - np.array(IMAGENET_MEAN, np.float32)) / np.array(IMAGENET_STD, np.float32)
+    return a.transpose(2, 0, 1)[None].astype(np.float32)
+
+
+def leaf_pretty(c: str, meta: dict) -> str:
+    if c in meta["healthy"]:
+        h = c.replace("_", " ", 1)
+        h = h[:-5] if h.endswith(" leaf") else h
+        return h[:1].upper() + h[1:] + ": healthy leaf"
+    t = c.replace("_", " ", 1)
+    return t[:1].upper() + t[1:]
+
+
+def leaf_advice(probs, meta: dict) -> dict:
+    """The demo's rule: name the disease at >= the 90% threshold, 'probably' at >= the 80% one, else ask an agronomist."""
+    p = np.asarray(probs, np.float64).ravel(); k = int(np.argmax(p)); top = float(p[k])
+    th, pol = meta["thresholds"], meta["policies"]
+    if top >= th["90%"]:
+        level, head = "confident", leaf_pretty(meta["classes"][k], meta)
+        note = f"Confident. On clean test photos, answers this confident were right {pol['90%']['acc_answered']:.0%} of the time."
+    elif top >= th["80%"]:
+        level, head = "probably", "Probably " + leaf_pretty(meta["classes"][k], meta)
+        note = f"Fairly confident; confirm with an agronomist. Answers at this level were right about {pol['80%']['acc_answered']:.0%} of the time."
+    else:
+        level, head, note = "unsure", "Not sure: ask an agronomist", "The model is not confident enough to name a disease for this photo."
+    healthy = float(sum(v for c, v in zip(meta["classes"], p) if c in meta["healthy"]))
+    crops: dict = {}
+    for c, v in zip(meta["crops"], p):
+        crops[c] = crops.get(c, 0.0) + float(v)
+    crop, crop_p = max(crops.items(), key=lambda kv: kv[1])
+    order = np.argsort(-p)
+    return {"level": level, "headline": head, "note": note, "crop": {"bell": "bell pepper", "soyabean": "soybean"}.get(crop, crop),
+            "crop_probability": crop_p, "healthy_probability": healthy,
+            "top": [{"class": leaf_pretty(meta["classes"][i], meta), "probability": float(p[i])} for i in order[:5]]}
+
+
+def leaf_predict(sess, img: Image.Image, meta: dict) -> dict:
+    return leaf_advice(np.asarray(sess.run(None, {"image": leaf_input(img)})[0])[0], meta)

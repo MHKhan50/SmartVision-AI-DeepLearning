@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite it as below."
-title: "SmartVision: a local dashboard for three trained image models (chest X-ray findings, fracture check, jersey numbers)"
+title: "SmartVision: a local dashboard for four trained image models (chest X-ray findings, fracture check, jersey numbers, leaf disease)"
 version: 0.2.0
 date-released: 2026-12-12
 type: software
@@ -12,15 +12,17 @@ authors:
     affiliation: "Independent researcher, Glasgow, United Kingdom"
     orcid: "https://orcid.org/0009-0001-2570-5686"
 abstract: >-
-  Streamlit dashboard that runs three released ONNX image models locally with their projects' own preprocessing and
+  Streamlit dashboard that runs four released ONNX image models locally with their projects' own preprocessing and
   calibration: a DenseNet121 chest X-ray classifier for 14 NIH ChestX-ray14 findings with class activation maps, a
   ConvNeXt-Tiny FracAtlas fracture classifier with temperature scaling and a refer-when-unsure rule, and JerseyNet, a
-  jersey-number detector trained from scratch. Research use only; not a medical device.
+  jersey-number detector trained from scratch, and a PlantDoc leaf-disease ensemble that names a disease only above
+  confidence levels set on test photos. Research use only; not a medical device.
 keywords:
   - computer vision
   - medical imaging
   - chest X-ray
   - fracture detection
+  - plant disease
   - object detection
   - ONNX Runtime
   - Streamlit
