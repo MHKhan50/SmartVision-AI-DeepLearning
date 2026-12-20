@@ -57,11 +57,12 @@ padding, the same normalisation), so the probabilities and boxes here should mat
 }
 ```
 
-## Author
-
-Muzammal Hussain, independent researcher, Glasgow, United Kingdom.
-ORCID: [0009-0001-2570-5686](https://orcid.org/0009-0001-2570-5686)
-
 ## Licence
 
 MIT for this code. Each model keeps the licence and dataset terms of its own project.
+
+## Authors
+
+**Muzammal Hussain**
+
+Software engineer, data scientist and AI researcher based in Glasgow, United Kingdom (ORCID: [0009-0001-2570-5686](https://orcid.org/0009-0001-2570-5686)).
