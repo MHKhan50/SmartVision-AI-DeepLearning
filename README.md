@@ -1,6 +1,7 @@
 # SmartVision
 
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25137034.svg)](https://doi.org/10.5281/zenodo.25137034)
+[![tests](https://github.com/MHKhan50/SmartVision-AI-DeepLearning/actions/workflows/tests.yml/badge.svg)](https://github.com/MHKhan50/SmartVision-AI-DeepLearning/actions/workflows/tests.yml)
 
 **Four of my trained image models in one local dashboard**: a chest X-ray classifier for 14 findings, a bone
 fracture check, a jersey-number detector and a leaf-disease classifier. Each page runs the released ONNX export of one research project, with
@@ -44,6 +45,18 @@ python -m pytest -q
 
 The preprocessing reproduces each project's browser demo (Pillow bilinear resizing, the same letterboxing and
 padding, the same normalisation), so the probabilities and boxes here should match those demos for the same image.
+
+## Limitations
+
+- Each model is only as good as its project's evaluation. The accuracy, calibration and failure cases are reported
+  in the linked repositories, not re-measured here.
+- The X-ray models were trained on public research datasets (NIH ChestX-ray14, FracAtlas). Images from other
+  hospitals, scanners or patient groups can shift their calibration, and the "unsure: refer" rules were set on those
+  datasets' validation images.
+- The jersey and leaf models were trained on small public datasets (hundreds to a few thousand images). Expect
+  misses on unusual camera angles, lighting or crops.
+- The dashboard runs one image at a time on the CPU. It is a demonstration and review tool, not a batch or clinical
+  system.
 
 ## How to cite
 
