@@ -26,6 +26,10 @@ def test_models_give_the_recorded_outputs():
         assert got["chest_xray"][finding] == pytest.approx(p, abs=1e-4), finding
     assert got["fracture"]["probability"] == pytest.approx(exp["outputs"]["fracture"]["probability"], abs=1e-4)
     assert got["fracture"]["kind"] == exp["outputs"]["fracture"]["kind"]
+    for g, e in zip(got["fracture_boxes"], exp["outputs"]["fracture_boxes"]):
+        assert g["score"] == pytest.approx(e["score"], abs=1e-4)
+        for k in ("x1", "y1", "x2", "y2"):
+            assert g[k] == pytest.approx(e[k], abs=0.5)
     for g, e in zip(got["jersey"], exp["outputs"]["jersey"]):
         assert g["score"] == pytest.approx(e["score"], abs=1e-4)
         for k in ("x1", "y1", "x2", "y2"):

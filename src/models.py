@@ -8,7 +8,8 @@ browser demo), so the numbers here should match those demos.
   chest_xray  DenseNet121 on NIH ChestX-ray14: 14 findings, Platt-calibrated per finding, with class activation maps
               (github.com/MHKhan50/lung-disease-classification)
   fracture    ConvNeXt-Tiny on FracAtlas: fracture yes/no with temperature scaling, a validation threshold and a
-              "refer" rule when unsure (github.com/MHKhan50/fracatlas-fracture-benchmark)
+              "refer" rule when unsure, plus a YOLO11s detector that boxes where the fracture is
+              (github.com/MHKhan50/fracatlas-fracture-benchmark)
   jersey      JerseyNet, a centre-point detector trained from scratch: boxes around jersey numbers
               (github.com/MHKhan50/jersey-number-detection)
   leaf        three EfficientNet-B0 seeds on PlantDoc, averaged: crop and leaf disease from a field photo, with
@@ -66,9 +67,9 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def model_file(name: str, part: str, cache: Path | None = None) -> Path:
-    """Local path of one pinned file, downloaded and checked on first use."""
-    kind, repo, filename = FILES[name][part]
+def model_file(name: str, part: str, cache: Path | None = None, spec: tuple | None = None) -> Path:
+    """Local path of one pinned file, downloaded and checked on first use (spec overrides FILES for files named in a config)."""
+    kind, repo, filename = spec or FILES[name][part]
     pin = lock().get(f"{name}/{part}", {})
     revision = pin.get("revision", "main")
     return fetch(hf_url(kind, repo, filename, revision), (cache or CACHE) / revision[:12], pin.get("sha256"))
@@ -112,8 +113,24 @@ def session(name: str):
     return ort.InferenceSession(str(model_file(name, "model")), providers=["CPUExecutionProvider"])
 
 
+def fracture_full_config() -> dict:
+    return json.loads(model_file("fracture", "config").read_text())
+
+
 def fracture_config() -> dict:
-    return json.loads(model_file("fracture", "config").read_text())["classifier"]
+    return fracture_full_config()["classifier"]
+
+
+def detector_spec(full_config: dict) -> tuple:
+    """The YOLO11s fracture detector is named in the classifier's config.json, in the same Hugging Face repo."""
+    kind, repo, _ = FILES["fracture"]["config"]
+    return kind, repo, full_config["detector"]["file"]
+
+
+def detector_session():
+    import onnxruntime as ort
+    path = model_file("fracture", "detector", spec=detector_spec(fracture_full_config()))
+    return ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
 
 
 def load_image(fp) -> Image.Image:
@@ -198,6 +215,65 @@ def fracture_verdict(logit: float, cfg: dict) -> dict:
 def fracture_predict(sess, img: Image.Image, cfg: dict) -> dict:
     logit = float(np.asarray(sess.run(None, {"image": fracture_input(img, cfg)})[0]).ravel()[0])
     return fracture_verdict(logit, cfg)
+
+
+# ----------------------------------------------------------------------------------------------- fracture boxes
+def yolo_letterbox(img: Image.Image, size: int):
+    """Ultralytics LetterBox as in the project's browser app: longer side to size, grey (114) padding, offsets
+    round(d - 0.1), greyscale replicated to three channels, scaled to 0..1."""
+    g = img.convert("L"); W, H = g.size
+    r = min(size / W, size / H)
+    w, h = max(1, round_half_up(W * r)), max(1, round_half_up(H * r))
+    left, top = max(0, round_half_up((size - w) / 2 - 0.1)), max(0, round_half_up((size - h) / 2 - 0.1))
+    canvas = Image.new("L", (size, size), 114)
+    canvas.paste(g.resize((w, h), Image.BILINEAR), (left, top))
+    a = np.asarray(canvas, np.float32) / 255.0
+    return np.stack([a, a, a])[None].astype(np.float32), {"r": r, "left": left, "top": top, "W": W, "H": H}
+
+
+def decode_yolo(out, p: dict, min_score: float = 0.25) -> list[dict]:
+    """YOLO11 output [1, 5, N] (cx, cy, w, h, score) in letterboxed pixels -> boxes in original pixels, clipped."""
+    a = np.asarray(out, np.float32).reshape(5, -1)
+    keep = a[4] >= min_score
+    cx, cy, w, h, s = (a[k][keep] for k in range(5))
+    clip = lambda v, hi: np.clip(v, 0, hi)  # noqa: E731
+    x1, x2 = clip((cx - w / 2 - p["left"]) / p["r"], p["W"]), clip((cx + w / 2 - p["left"]) / p["r"], p["W"])
+    y1, y2 = clip((cy - h / 2 - p["top"]) / p["r"], p["H"]), clip((cy + h / 2 - p["top"]) / p["r"], p["H"])
+    return [{"x1": float(a1), "y1": float(b1), "x2": float(a2), "y2": float(b2), "score": float(sc)}
+            for a1, b1, a2, b2, sc in zip(x1, y1, x2, y2, s)]
+
+
+def iou(a: dict, b: dict) -> float:
+    ix = max(0.0, min(a["x2"], b["x2"]) - max(a["x1"], b["x1"]))
+    iy = max(0.0, min(a["y2"], b["y2"]) - max(a["y1"], b["y1"]))
+    inter = ix * iy
+    union = (a["x2"] - a["x1"]) * (a["y2"] - a["y1"]) + (b["x2"] - b["x1"]) * (b["y2"] - b["y1"]) - inter
+    return inter / union if union > 0 else 0.0
+
+
+def nms(boxes: list[dict], thr: float = 0.7, max_boxes: int = 10) -> list[dict]:
+    keep: list[dict] = []
+    for b in sorted(boxes, key=lambda x: -x["score"]):
+        if all(iou(k, b) <= thr for k in keep):
+            keep.append(b)
+        if len(keep) >= max_boxes:
+            break
+    return keep
+
+
+def fracture_boxes(sess, img: Image.Image, dcfg: dict) -> list[dict]:
+    x, p = yolo_letterbox(img, int(dcfg["imgsz"]))
+    out = sess.run(None, {sess.get_inputs()[0].name: x})[0]
+    return nms(decode_yolo(out, p, float(dcfg["box_score_min"])), float(dcfg["nms_iou"]))
+
+
+def draw_fracture_boxes(img: Image.Image, boxes: list[dict]) -> Image.Image:
+    from PIL import ImageDraw
+    im = img.convert("RGB").copy(); d = ImageDraw.Draw(im); lw = max(2, round(im.width / 300))
+    for b in boxes:
+        d.rectangle([b["x1"], b["y1"], b["x2"], b["y2"]], outline=(200, 16, 46), width=lw)
+        d.text((b["x1"] + 4, max(0, b["y1"] - 14)), f"fracture {b['score']:.2f}", fill=(200, 16, 46))
+    return im
 
 
 # ----------------------------------------------------------------------------------------------- jersey numbers

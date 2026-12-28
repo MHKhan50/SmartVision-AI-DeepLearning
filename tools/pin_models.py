@@ -34,6 +34,13 @@ def main() -> None:
                 path = models.fetch(models.hf_url(kind, repo, filename, rev), Path(tmp) / rev[:12])
                 pins[f"{name}/{part}"] = {"repo": repo, "file": filename, "revision": rev, "sha256": models.sha256(path)}
                 print(f"{name}/{part}: {repo}@{rev[:12]} {pins[f'{name}/{part}']['sha256'][:16]}...")
+        # the detector is named inside the fracture config.json
+        cfg = json.loads(models.fetch(models.hf_url(*models.FILES["fracture"]["config"][:2], "config.json", commits[models.FILES["fracture"]["config"][1]]), Path(tmp) / "cfg").read_text())
+        kind, repo, filename = models.detector_spec(cfg)
+        rev = commits[repo]
+        path = models.fetch(models.hf_url(kind, repo, filename, rev), Path(tmp) / rev[:12])
+        pins["fracture/detector"] = {"repo": repo, "file": filename, "revision": rev, "sha256": models.sha256(path)}
+        print(f"fracture/detector: {repo}@{rev[:12]} {pins['fracture/detector']['sha256'][:16]}...")
     models.LOCK.write_text(json.dumps(pins, indent=2) + "\n")
     print(f"wrote {models.LOCK}")
 

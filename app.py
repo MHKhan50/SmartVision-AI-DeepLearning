@@ -21,7 +21,12 @@ def load(name):
 
 @st.cache_resource(show_spinner=False)
 def fracture_cfg():
-    return models.fracture_config()
+    return models.fracture_full_config()
+
+
+@st.cache_resource(show_spinner="Downloading the fracture detector (first time only)…")
+def detector():
+    return models.detector_session()
 
 
 @st.cache_resource(show_spinner=False)
@@ -66,15 +71,19 @@ elif page == PAGES[1]:
     img, name = upload()
     if img:
         xray_guard(img)
-        cfg = fracture_cfg()
-        v = models.fracture_predict(load("fracture"), img, cfg)
+        full = fracture_cfg()
+        v = models.fracture_predict(load("fracture"), img, full["classifier"])
+        boxes = models.fracture_boxes(detector(), img, full["detector"])
         a, b = st.columns([2, 3])
-        a.image(img, use_container_width=True)
+        show = a.checkbox("Show where (YOLO11s detector)", value=True)
+        a.image(models.draw_fracture_boxes(img, boxes) if show else img, use_container_width=True)
         title = {"fracture": "Fracture likely", "none": "No fracture found", "refer": "Unsure: refer"}[v["kind"]]
         (b.error if v["kind"] == "fracture" else b.warning if v["kind"] == "refer" else b.success)(title)
         b.metric("Calibrated probability of fracture", f"{v['probability']:.1%}")
         b.write(f"Decision threshold (chosen on validation images): {v['threshold']:.2f}. The model refers any image "
                 f"where its confidence is below {v['refer_below']:.2f}; here it is {v['confidence']:.2f}.")
+        b.write(f"The detector marked {len(boxes)} possible fracture site(s). The yes/no answer comes from the "
+                "classifier; the boxes only show where to look, and can miss small fractures.")
 
 elif page == PAGES[2]:
     st.subheader("Jersey numbers (JerseyNet, trained from scratch)")
