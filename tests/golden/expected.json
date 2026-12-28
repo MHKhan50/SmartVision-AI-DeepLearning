@@ -1,0 +1,131 @@
+{
+  "lock": {
+    "chest_xray/model": {
+      "repo": "MHkhan50/chest-xray-14-findings",
+      "file": "chest_xray_densenet121.onnx",
+      "revision": "29f05b070b5164ce7e80c0ea427d06ad2c085618",
+      "sha256": "750dfb77e848067bfcf33fb9157d4e3661c899adfbe0c680e5fe071f13600f81"
+    },
+    "fracture/model": {
+      "repo": "MHkhan50/fracatlas-convnext-tiny",
+      "file": "convnext_tiny_fracatlas.onnx",
+      "revision": "f3396b97a896a9a4b79a12513dd2ea999eaf4ace",
+      "sha256": "5b11911f36cbde277bbc250db145701e076d1444433c5fcf7fc28710f32c2688"
+    },
+    "fracture/config": {
+      "repo": "MHkhan50/fracatlas-convnext-tiny",
+      "file": "config.json",
+      "revision": "f3396b97a896a9a4b79a12513dd2ea999eaf4ace",
+      "sha256": "fd9f769bd4a49c87ea48e6fe6b5092e1055250f9c383a787c6aa1c4bf2d2c3ff"
+    },
+    "jersey/model": {
+      "repo": "MHkhan50/jersey-number-detection",
+      "file": "jerseynet.onnx",
+      "revision": "4ec69fa6c72f27881531ea0f61c2582b997c0c2b",
+      "sha256": "18194b8c5fd6c456fc8eb1e48bf303988e96d49f2e3f2f5ff1d99923efee06e5"
+    },
+    "leaf/model": {
+      "repo": "MHkhan50/leaf-check",
+      "file": "plantdoc_effb0_ensemble.onnx",
+      "revision": "b46403fd42bdbb288f7f655a91d3bb26618b9da8",
+      "sha256": "f3c751ced727c3abeb62697941a80183a8beb28c097ec6fb879be121acd5fce8"
+    },
+    "leaf/meta": {
+      "repo": "MHkhan50/leaf-check",
+      "file": "meta.js",
+      "revision": "b46403fd42bdbb288f7f655a91d3bb26618b9da8",
+      "sha256": "dc0d2b228c17f555eb394a8be223481170438c762c1c887594d8c157be4922f6"
+    },
+    "fracture/detector": {
+      "repo": "MHkhan50/fracatlas-convnext-tiny",
+      "file": "yolo11s_fracatlas.onnx",
+      "revision": "f3396b97a896a9a4b79a12513dd2ea999eaf4ace",
+      "sha256": "3a2eeaa6f98fab9824039d5ef00dc9f394192fb3260eda028be8c87cb4c564f3"
+    }
+  },
+  "outputs": {
+    "chest_xray": {
+      "Infiltration": 0.1104995972206936,
+      "Effusion": 0.0919008104087088,
+      "Atelectasis": 0.04361135824050039,
+      "Consolidation": 0.03501069700300536,
+      "Edema": 0.028893367229714143,
+      "Cardiomegaly": 0.027213111993657627,
+      "Nodule": 0.02298664314268121,
+      "Pneumothorax": 0.02091780824754509,
+      "Mass": 0.019692414528263938,
+      "Pneumonia": 0.01606160507670521,
+      "Pleural thickening": 0.010459396190353815,
+      "Emphysema": 0.009606218689099359,
+      "Fibrosis": 0.009025659561140903,
+      "Hernia": 0.00013692800438752805
+    },
+    "fracture": {
+      "probability": 0.2647046249555697,
+      "kind": "refer"
+    },
+    "fracture_boxes": [],
+    "jersey": [
+      {
+        "score": 0.06378476321697235,
+        "x1": 0.610278844833374,
+        "y1": 4.180734604597092,
+        "x2": 5.374138355255127,
+        "y2": 20.748681277036667
+      },
+      {
+        "score": 0.05945974960923195,
+        "x1": 195.10501258075237,
+        "y1": 144.594966173172,
+        "x2": 277.3038040846586,
+        "y2": 239.40394520759583
+      },
+      {
+        "score": 0.03531864285469055,
+        "x1": 465.0280196964741,
+        "y1": -10.535915791988373,
+        "x2": 478.6089225113392,
+        "y2": 56.051088869571686
+      },
+      {
+        "score": 0.03353945538401604,
+        "x1": 0.18489792943000793,
+        "y1": 233.73238444328308,
+        "x2": 14.333632737398148,
+        "y2": 321.0590445995331
+      },
+      {
+        "score": 0.024834521114826202,
+        "x1": 471.36411264538765,
+        "y1": 115.70583641529083,
+        "x2": 482.8034742176533,
+        "y2": 179.35164749622345
+      }
+    ],
+    "leaf": {
+      "level": "unsure",
+      "top": [
+        {
+          "class": "Corn rust leaf",
+          "probability": 0.11280140280723572
+        },
+        {
+          "class": "Tomato: healthy leaf",
+          "probability": 0.07210329174995422
+        },
+        {
+          "class": "Corn Gray leaf spot",
+          "probability": 0.06939461827278137
+        },
+        {
+          "class": "Tomato leaf bacterial spot",
+          "probability": 0.06786801666021347
+        },
+        {
+          "class": "Potato leaf early blight",
+          "probability": 0.051190804690122604
+        }
+      ]
+    }
+  }
+}
