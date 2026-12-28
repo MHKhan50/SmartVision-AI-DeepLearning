@@ -21,6 +21,31 @@ projects' Hugging Face pages into `~/.cache/smartvision` (change with `SMARTVISI
 upright from their EXIF orientation first, as a browser does, and the two X-ray pages warn when an image is in colour
 and so cannot be an X-ray.
 
+## What the models do
+
+Results of the released models from their own projects (all images from the public test sets, never seen in training).
+
+**Chest X-ray.** Correct findings, false alarms and misses for three findings, with the calibrated probability and the
+class activation map the dashboard also shows.
+
+![Chest X-ray cases: found, false alarm and missed, with activation maps](docs/images/chest_xray_cases.png)
+
+**Fracture check.** Fractures found, missed and falsely flagged, and an image the model refers because it is unsure;
+green boxes are the radiologists' fracture marks.
+
+![FracAtlas cases: found, missed, false alarm and referred](docs/images/fracture_cases.png)
+
+**Jersey numbers.** Average precision of JerseyNet against standard detectors on the project's test images.
+
+![Jersey number detection: average precision by detector](docs/images/jersey_detectors.png)
+
+**Leaf disease.** Accuracy as the model answers fewer photos and refers the rest: the confidence levels behind
+"confident", "probably" and "ask an agronomist".
+
+![Leaf disease: accuracy by share of photos answered](docs/images/leaf_selective_answering.png)
+
+Full results, intervals and the papers are in each linked project.
+
 ## Run
 
 ```bash
