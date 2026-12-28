@@ -3,8 +3,6 @@ import streamlit as st
 from PIL import Image
 
 from src import models
-from src.history import add_record, clear_history, load_history
-from src.vision import analyse_image
 
 st.set_page_config(page_title="SmartVision", page_icon="👁️", layout="wide")
 st.title("SmartVision")
@@ -12,7 +10,7 @@ st.caption("Four trained image models in one local dashboard: chest X-ray findin
 st.info("Research use only. The X-ray models are not medical devices and give no diagnosis. Images stay on this "
         "computer; only the model weights are downloaded, once.")
 
-PAGES = ["Chest X-ray: 14 findings", "Fracture check", "Jersey numbers", "Leaf disease", "Image quality", "History", "About"]
+PAGES = ["Chest X-ray: 14 findings", "Fracture check", "Jersey numbers", "Leaf disease", "About"]
 page = st.sidebar.radio("Model", PAGES)
 
 
@@ -33,7 +31,13 @@ def leaf_meta():
 
 def upload(label="Choose a JPG or PNG image"):
     f = st.file_uploader(label, type=["jpg", "jpeg", "png"])
-    return (Image.open(f), f.name) if f else (None, None)
+    return (models.load_image(f), f.name) if f else (None, None)
+
+
+def xray_guard(img):
+    if not models.looks_like_xray(img):
+        st.warning("This image is in colour, so it is probably not an X-ray. The model was trained only on X-rays; "
+                   "its answer for this image means nothing.")
 
 
 if page == PAGES[0]:
@@ -42,6 +46,7 @@ if page == PAGES[0]:
              "how common that finding is in the NIH test set. The heat map shows where the network looked.")
     img, name = upload()
     if img:
+        xray_guard(img)
         r = models.cxr_predict(load("chest_xray"), img)
         left, right = st.columns([3, 2])
         with left:
@@ -60,6 +65,7 @@ elif page == PAGES[1]:
              "it would refer the image.")
     img, name = upload()
     if img:
+        xray_guard(img)
         cfg = fracture_cfg()
         v = models.fracture_predict(load("fracture"), img, cfg)
         a, b = st.columns([2, 3])
@@ -100,29 +106,6 @@ elif page == PAGES[3]:
         hp = r["healthy_probability"]
         c2.metric("Healthy or diseased", "Healthy" if hp >= 0.5 else "Diseased", f"{max(hp, 1 - hp):.0%}", delta_color="off")
         b.dataframe(pd.DataFrame(r["top"]).style.format({"probability": "{:.1%}"}), use_container_width=True, hide_index=True)
-
-elif page == PAGES[4]:
-    st.subheader("Image quality")
-    img, name = upload()
-    if img:
-        img = img.convert("RGB")
-        st.image(img, caption="Uploaded image", use_container_width=True)
-        result = analyse_image(img)
-        a, b, c = st.columns(3)
-        a.metric("Width", f'{result["width"]} px'); b.metric("Height", f'{result["height"]} px')
-        c.metric("Brightness", f'{result["brightness"]:.3f}')
-        st.json(result)
-        add_record(name, result["width"], result["height"], result["brightness"], result["contrast"])
-
-elif page == PAGES[5]:
-    st.subheader("Recent image-quality checks")
-    records = load_history()
-    if records:
-        st.dataframe(pd.DataFrame(records), use_container_width=True, hide_index=True)
-        if st.button("Clear history"):
-            clear_history(); st.rerun()
-    else:
-        st.write("Nothing saved yet.")
 
 else:
     st.subheader("About")

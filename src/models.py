@@ -1,7 +1,8 @@
-"""The three trained image models behind the dashboard, run locally with ONNX Runtime.
+"""The four trained image models behind the dashboard, run locally with ONNX Runtime.
 
 Each model is the released ONNX export of one of the author's research projects; the weights are downloaded once from
-Hugging Face into a local cache. Pre- and post-processing reproduce each project's own pipeline (the same steps as its
+Hugging Face into a local cache. ``models.lock.json`` pins every file to one Hugging Face commit and its SHA-256, so a
+changed or damaged file is refused instead of silently changing the results (``tools/pin_models.py`` writes the lock). Pre- and post-processing reproduce each project's own pipeline (the same steps as its
 browser demo), so the numbers here should match those demos.
 
   chest_xray  DenseNet121 on NIH ChestX-ray14: 14 findings, Platt-calibrated per finding, with class activation maps
@@ -17,27 +18,60 @@ Research use only. The two X-ray models are not medical devices and give no diag
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import urllib.request
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 
 HF = "https://huggingface.co"
 CACHE = Path(os.environ.get("SMARTVISION_CACHE", Path.home() / ".cache" / "smartvision"))
 IMAGENET_MEAN = (0.485, 0.456, 0.406)
 IMAGENET_STD = (0.229, 0.224, 0.225)
 
+LOCK = Path(__file__).with_name("models.lock.json")
+
+# (Hugging Face repo type, repo id, file name) for every file a page needs.
 FILES = {
-    "chest_xray": {"model": f"{HF}/spaces/MHkhan50/chest-xray-14-findings/resolve/main/chest_xray_densenet121.onnx"},
-    "fracture": {"model": f"{HF}/MHkhan50/fracatlas-convnext-tiny/resolve/main/convnext_tiny_fracatlas.onnx",
-                 "config": f"{HF}/MHkhan50/fracatlas-convnext-tiny/resolve/main/config.json"},
-    "jersey": {"model": f"{HF}/spaces/MHkhan50/jersey-number-detection/resolve/main/jerseynet.onnx"},
-    "leaf": {"model": f"{HF}/spaces/MHkhan50/leaf-check/resolve/main/plantdoc_effb0_ensemble.onnx",
-             "meta": f"{HF}/spaces/MHkhan50/leaf-check/resolve/main/meta.js"},
+    "chest_xray": {"model": ("space", "MHkhan50/chest-xray-14-findings", "chest_xray_densenet121.onnx")},
+    "fracture": {"model": ("model", "MHkhan50/fracatlas-convnext-tiny", "convnext_tiny_fracatlas.onnx"),
+                 "config": ("model", "MHkhan50/fracatlas-convnext-tiny", "config.json")},
+    "jersey": {"model": ("space", "MHkhan50/jersey-number-detection", "jerseynet.onnx")},
+    "leaf": {"model": ("space", "MHkhan50/leaf-check", "plantdoc_effb0_ensemble.onnx"),
+             "meta": ("space", "MHkhan50/leaf-check", "meta.js")},
 }
+
+
+class ModelFileError(RuntimeError):
+    """A downloaded model file does not match the SHA-256 recorded in models.lock.json."""
+
+
+def hf_url(kind: str, repo: str, filename: str, revision: str = "main") -> str:
+    return f"{HF}/{'spaces/' if kind == 'space' else ''}{repo}/resolve/{revision}/{filename}"
+
+
+def lock() -> dict:
+    """The pinned commit and SHA-256 of each file, keyed "page/part"; empty when the lock has not been written yet."""
+    return json.loads(LOCK.read_text()) if LOCK.exists() else {}
+
+
+def sha256(path: Path) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as fh:
+        while chunk := fh.read(1 << 20):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def model_file(name: str, part: str, cache: Path | None = None) -> Path:
+    """Local path of one pinned file, downloaded and checked on first use."""
+    kind, repo, filename = FILES[name][part]
+    pin = lock().get(f"{name}/{part}", {})
+    revision = pin.get("revision", "main")
+    return fetch(hf_url(kind, repo, filename, revision), (cache or CACHE) / revision[:12], pin.get("sha256"))
 
 # Chest X-ray: per-finding Platt parameters fitted on the NIH validation split, and NIH test prevalence
 # (from the project's demo/calibration.js).
@@ -55,8 +89,8 @@ JERSEY_DEFAULT_THRESHOLD = 0.35  # best balance of hits and false alarms on the 
 
 
 # ----------------------------------------------------------------------------------------------- download and load
-def fetch(url: str, cache: Path = CACHE) -> Path:
-    """Download a file once into the cache and return its path."""
+def fetch(url: str, cache: Path = CACHE, expected_sha256: str | None = None) -> Path:
+    """Download a file once into the cache and return its path; refuse it if its SHA-256 is not the expected one."""
     cache.mkdir(parents=True, exist_ok=True)
     path = cache / url.split("/")[-1]
     if not path.exists():
@@ -64,17 +98,44 @@ def fetch(url: str, cache: Path = CACHE) -> Path:
         with urllib.request.urlopen(url, timeout=300) as r, open(tmp, "wb") as fh:
             while chunk := r.read(1 << 20):
                 fh.write(chunk)
+        if expected_sha256 and sha256(tmp) != expected_sha256:
+            tmp.unlink()
+            raise ModelFileError(f"{url} does not match its SHA-256 in models.lock.json; the file was not used")
         tmp.rename(path)
+    elif expected_sha256 and sha256(path) != expected_sha256:
+        raise ModelFileError(f"{path} was changed after download; delete it to download it again")
     return path
 
 
 def session(name: str):
     import onnxruntime as ort
-    return ort.InferenceSession(str(fetch(FILES[name]["model"])), providers=["CPUExecutionProvider"])
+    return ort.InferenceSession(str(model_file(name, "model")), providers=["CPUExecutionProvider"])
 
 
 def fracture_config() -> dict:
-    return json.loads(fetch(FILES["fracture"]["config"]).read_text())["classifier"]
+    return json.loads(model_file("fracture", "config").read_text())["classifier"]
+
+
+def load_image(fp) -> Image.Image:
+    """Open an upload and apply its EXIF orientation, as a browser does, so phone photos reach the model upright."""
+    img = Image.open(fp)
+    img = ImageOps.exif_transpose(img) or img
+    img.load()
+    return img
+
+
+def colourfulness(img: Image.Image) -> float:
+    """Mean spread between the red, green and blue values of each pixel (0 for a grey image, about 0.1+ for a photo)."""
+    a = np.asarray(img.convert("RGB").resize((128, 128), Image.BILINEAR), np.float32) / 255.0
+    return float((a.max(axis=2) - a.min(axis=2)).mean())
+
+
+XRAY_MAX_COLOURFULNESS = 0.04
+
+
+def looks_like_xray(img: Image.Image) -> bool:
+    """X-rays are greyscale; a clearly coloured image is not one, so the X-ray pages warn instead of trusting the score."""
+    return colourfulness(img) <= XRAY_MAX_COLOURFULNESS
 
 
 def round_half_up(x: float) -> int:
@@ -192,7 +253,7 @@ LEAF_SHORT, LEAF_SIZE = 288, 256
 
 def leaf_meta() -> dict:
     """Classes, healthy classes, crops, confidence thresholds and their test accuracy, from the Space's meta.js."""
-    txt = fetch(FILES["leaf"]["meta"]).read_text()
+    txt = model_file("leaf", "meta").read_text()
     return json.loads(txt.split("=", 1)[1].strip().rstrip(";"))
 
 

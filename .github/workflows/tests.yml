@@ -2,6 +2,7 @@ name: tests
 on:
   push:
   pull_request:
+  workflow_dispatch:
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -16,3 +17,19 @@ jobs:
       - run: python -m pip install --upgrade pip
       - run: pip install numpy pandas Pillow pytest
       - run: python -m pytest -q
+  golden:
+    # The real pinned models on fixed images must give the recorded numbers (downloads the models once, then cached).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/smartvision
+          key: models-${{ hashFiles('src/models.lock.json') }}
+      - run: pip install -r requirements.txt pytest
+      - run: python -m pytest -q -rs tests/test_golden.py
+        env:
+          SMARTVISION_GOLDEN: "1"

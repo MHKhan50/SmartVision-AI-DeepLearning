@@ -1,3 +1,4 @@
+import hashlib
 import json
 import types
 
@@ -92,6 +93,46 @@ def test_fetch_uses_cache(tmp_path):
     assert models.fetch("https://example.invalid/a/w.onnx", tmp_path) == tmp_path / "w.onnx"
 
 
+def test_fetch_checks_the_pinned_sha256(tmp_path):
+    src = tmp_path / "src"; src.mkdir(); (src / "m.onnx").write_bytes(b"weights")
+    good = hashlib.sha256(b"weights").hexdigest()
+    url = (src / "m.onnx").as_uri()
+    assert models.fetch(url, tmp_path / "c1", good).read_bytes() == b"weights"
+    with pytest.raises(models.ModelFileError):
+        models.fetch(url, tmp_path / "c2", "0" * 64)
+    assert not (tmp_path / "c2" / "m.onnx").exists()          # a bad download is not kept
+    (tmp_path / "c1" / "m.onnx").write_bytes(b"tampered")
+    with pytest.raises(models.ModelFileError):
+        models.fetch(url, tmp_path / "c1", good)                # nor trusted after a change on disk
+
+
+def test_model_file_uses_the_lock(tmp_path, monkeypatch):
+    lock = tmp_path / "lock.json"
+    lock.write_text(json.dumps({"jersey/model": {"revision": "abc123def4567890", "sha256": "f" * 64}}))
+    monkeypatch.setattr(models, "LOCK", lock)
+    seen = {}
+    monkeypatch.setattr(models, "fetch", lambda url, cache, sha=None: seen.update(url=url, cache=cache, sha=sha) or cache)
+    models.model_file("jersey", "model", tmp_path)
+    assert seen["url"] == "https://huggingface.co/spaces/MHkhan50/jersey-number-detection/resolve/abc123def4567890/jerseynet.onnx"
+    assert seen["cache"] == tmp_path / "abc123def456" and seen["sha"] == "f" * 64
+    monkeypatch.setattr(models, "LOCK", tmp_path / "missing.json")
+    models.model_file("fracture", "config", tmp_path)
+    assert "/resolve/main/config.json" in seen["url"] and seen["sha"] is None
+
+
+def test_load_image_applies_exif_orientation(tmp_path):
+    img = Image.new("RGB", (40, 20), (200, 30, 30))
+    exif = Image.Exif(); exif[0x0112] = 6                      # "rotate 90 clockwise", as phones write it
+    path = tmp_path / "phone.jpg"; img.save(path, exif=exif)
+    assert models.load_image(path).size == (20, 40)
+
+
+def test_xray_guard_tells_grey_from_colour():
+    grey = Image.fromarray(np.random.default_rng(0).integers(0, 255, (64, 64), dtype=np.uint8)).convert("RGB")
+    assert models.looks_like_xray(grey)
+    assert not models.looks_like_xray(Image.new("RGB", (64, 64), (40, 160, 60)))
+
+
 LEAF_META = {"classes": ["Apple leaf", "Apple Scab Leaf", "Tomato leaf", "Tomato Septoria leaf spot"],
              "healthy": ["Apple leaf", "Tomato leaf"], "crops": ["apple", "apple", "tomato", "tomato"],
              "thresholds": {"90%": 0.7, "80%": 0.5}, "policies": {"90%": {"acc_answered": 0.9}, "80%": {"acc_answered": 0.8}}}
@@ -117,5 +158,5 @@ def test_leaf_advice_levels_and_crop():
 def test_leaf_meta_parses_js(tmp_path, monkeypatch):
     (tmp_path / "meta.js").write_text("export const META = " + json.dumps(LEAF_META) + ";\n")
     monkeypatch.setattr(models, "CACHE", tmp_path)
-    monkeypatch.setattr(models, "fetch", lambda url, cache=tmp_path: tmp_path / url.split("/")[-1])
+    monkeypatch.setattr(models, "fetch", lambda url, cache=tmp_path, sha=None: tmp_path / url.split("/")[-1])
     assert models.leaf_meta()["thresholds"]["90%"] == 0.7
