@@ -20,12 +20,19 @@ from tests.golden.inputs import images  # noqa: E402
 def outputs() -> dict:
     imgs = images()
     cxr = models.cxr_predict(models.session("chest_xray"), imgs["xray_like"])
-    frac = models.fracture_predict(models.session("fracture"), imgs["xray_like"], models.fracture_config())
+    full = models.fracture_full_config()
+    frac = models.fracture_predict(models.session("fracture"), imgs["xray_like"], full["classifier"])
+    det = models.detector_session()
+    x, geo = models.yolo_letterbox(imgs["xray_like"], int(full["detector"]["imgsz"]))
+    # all candidates above 0.05, so the check does not depend on one box crossing the 0.25 cut-off
+    raw_boxes = models.decode_yolo(det.run(None, {det.get_inputs()[0].name: x})[0], geo, 0.05)
+    raw_boxes = sorted(raw_boxes, key=lambda b: -b["score"])[:5]
     dets = models.jersey_predict(models.session("jersey"), imgs["field"])[:5]
     leaf = models.leaf_predict(models.session("leaf"), imgs["field"], models.leaf_meta())
     return {
         "chest_xray": {r["finding"]: r["probability"] for r in cxr["rows"]},
         "fracture": {"probability": frac["probability"], "kind": frac["kind"]},
+        "fracture_boxes": raw_boxes,
         "jersey": [{k: d[k] for k in ("score", "x1", "y1", "x2", "y2")} for d in dets],
         "leaf": {"level": leaf["level"], "top": leaf["top"]},
     }

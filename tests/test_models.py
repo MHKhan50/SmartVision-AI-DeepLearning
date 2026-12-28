@@ -160,3 +160,50 @@ def test_leaf_meta_parses_js(tmp_path, monkeypatch):
     monkeypatch.setattr(models, "CACHE", tmp_path)
     monkeypatch.setattr(models, "fetch", lambda url, cache=tmp_path, sha=None: tmp_path / url.split("/")[-1])
     assert models.leaf_meta()["thresholds"]["90%"] == 0.7
+
+
+# ---- fracture detector (the same cases as the project's browser tests, space/test_core.mjs)
+def test_yolo_letterbox_matches_ultralytics_rounding():
+    x, p = models.yolo_letterbox(_img(373, 1000), 640)
+    assert x.shape == (1, 3, 640, 640) and p["left"] == 200 and p["top"] == 0
+    assert x[0, 0, 0, 0] == pytest.approx(114 / 255) and x[0, 0, 320, 320] == pytest.approx(128 / 255, abs=1e-6)
+
+
+def test_decode_yolo_maps_back_and_clips():
+    _, p = models.yolo_letterbox(_img(1000, 2000), 640)           # r = 0.32, left = 160
+    out = np.zeros((1, 5, 3), np.float32)
+    out[0, :, 0] = [320, 320, 64, 64, 0.9]; out[0, 4, 1] = 0.1
+    b = models.decode_yolo(out, p, 0.25)
+    assert len(b) == 1
+    assert b[0]["x1"] == pytest.approx((288 - 160) / 0.32, abs=1e-3) and b[0]["y2"] == pytest.approx(352 / 0.32, abs=1e-3)
+    _, p = models.yolo_letterbox(_img(100, 100), 640)
+    c = models.decode_yolo(np.array([[[5], [5], [40], [40], [0.8]]], np.float32), p, 0.25)[0]
+    assert c["x1"] == 0 and c["y1"] == 0
+
+
+def test_iou_and_nms():
+    a = {"x1": 0, "y1": 0, "x2": 10, "y2": 10}
+    assert models.iou(a, a) == 1 and models.iou(a, {"x1": 20, "y1": 20, "x2": 30, "y2": 30}) == 0
+    assert models.iou(a, {"x1": 5, "y1": 0, "x2": 15, "y2": 10}) == pytest.approx(1 / 3)
+    k = models.nms([{**a, "score": 0.5}, {"x1": 1, "y1": 0, "x2": 11, "y2": 10, "score": 0.9},
+                    {"x1": 50, "y1": 50, "x2": 60, "y2": 60, "score": 0.3}], 0.7)
+    assert [b["score"] for b in k] == [0.9, 0.3]
+
+
+def test_fracture_boxes_end_to_end():
+    class Det:
+        def get_inputs(self):
+            return [types.SimpleNamespace(name="images")]
+
+        def run(self, _names, feeds):
+            assert feeds["images"].shape == (1, 3, 640, 640)
+            out = np.zeros((1, 5, 2), np.float32)
+            out[0, :, 0] = [320, 320, 64, 64, 0.9]; out[0, :, 1] = [322, 320, 64, 64, 0.6]   # overlapping duplicate
+            return [out]
+    boxes = models.fracture_boxes(Det(), _img(640, 640), {"imgsz": 640, "box_score_min": 0.25, "nms_iou": 0.7})
+    assert len(boxes) == 1 and boxes[0]["score"] == pytest.approx(0.9)
+    assert models.draw_fracture_boxes(_img(640, 640), boxes).size == (640, 640)
+
+
+def test_detector_named_in_config():
+    assert models.detector_spec({"detector": {"file": "yolo11s_fracatlas.onnx"}}) == ("model", "MHkhan50/fracatlas-convnext-tiny", "yolo11s_fracatlas.onnx")

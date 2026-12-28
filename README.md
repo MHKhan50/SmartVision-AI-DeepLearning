@@ -12,7 +12,7 @@ that project's own preprocessing, calibration and decision rules, on your comput
 | Page | Model | Output | Project, results and paper |
 |---|---|---|---|
 | Chest X-ray: 14 findings | DenseNet121, NIH ChestX-ray14 (patient-wise split) | Platt-calibrated probability for each finding, shown against its NIH prevalence; class activation map per finding | [lung-disease-classification](https://github.com/MHKhan50/lung-disease-classification) |
-| Fracture check | ConvNeXt-Tiny, FracAtlas | Temperature-scaled fracture probability, validation threshold, and "unsure: refer" when confidence is below the project's cut-off | [fracatlas-fracture-benchmark](https://github.com/MHKhan50/fracatlas-fracture-benchmark) |
+| Fracture check | ConvNeXt-Tiny and a YOLO11s detector, FracAtlas | Temperature-scaled fracture probability, validation threshold, and "unsure: refer" when confidence is below the project's cut-off; boxes where the detector sees a fracture | [fracatlas-fracture-benchmark](https://github.com/MHKhan50/fracatlas-fracture-benchmark) |
 | Jersey numbers | JerseyNet, a centre-point detector trained from scratch | Boxes around jersey numbers with an adjustable threshold (default 0.35, chosen on validation images) | [jersey-number-detection](https://github.com/MHKhan50/jersey-number-detection) |
 | Leaf disease | EfficientNet-B0, three seeds averaged, PlantDoc | Crop and disease, named only above confidence levels set on test photos; otherwise "ask an agronomist" | [smart-farming-advisory-agents](https://github.com/MHKhan50/smart-farming-advisory-agents) |
 
@@ -59,7 +59,7 @@ streamlit run app.py               # opens http://localhost:8501
 
 | File | Role |
 |---|---|
-| `src/models.py` | Pinned download and cache, preprocessing, calibration and decoding for the four models |
+| `src/models.py` | Pinned download and cache, preprocessing, calibration and decoding for the four models and the fracture detector |
 | `src/models.lock.json` | The Hugging Face commit and SHA-256 of every model file |
 | `app.py` | Streamlit dashboard |
 | `tests/test_models.py` | Preprocessing, calibration, the fracture and leaf decision rules, the jersey decoder, EXIF orientation, the X-ray colour check and the SHA-256 check, against stand-in sessions with the released models' input and output names |
