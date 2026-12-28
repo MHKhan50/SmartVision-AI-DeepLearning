@@ -35,7 +35,7 @@ green boxes are the radiologists' fracture marks.
 
 ![FracAtlas cases: found, missed, false alarm and referred](docs/images/fracture_cases.png)
 
-**Jersey numbers.** Average precision of JerseyNet against standard detectors on the project's test images.
+**Jersey numbers.** Average precision of JerseyNet, trained from scratch, against YOLOv8n and YOLO11n (from scratch and COCO-pretrained) on the project's test images; the pretrained YOLO models stay ahead.
 
 ![Jersey number detection: average precision by detector](docs/images/jersey_detectors.png)
 
