@@ -15,10 +15,11 @@ that project's own preprocessing, calibration and decision rules, on your comput
 | Fracture check | ConvNeXt-Tiny, FracAtlas | Temperature-scaled fracture probability, validation threshold, and "unsure: refer" when confidence is below the project's cut-off | [fracatlas-fracture-benchmark](https://github.com/MHKhan50/fracatlas-fracture-benchmark) |
 | Jersey numbers | JerseyNet, a centre-point detector trained from scratch | Boxes around jersey numbers with an adjustable threshold (default 0.35, chosen on validation images) | [jersey-number-detection](https://github.com/MHKhan50/jersey-number-detection) |
 | Leaf disease | EfficientNet-B0, three seeds averaged, PlantDoc | Crop and disease, named only above confidence levels set on test photos; otherwise "ask an agronomist" | [smart-farming-advisory-agents](https://github.com/MHKhan50/smart-farming-advisory-agents) |
-| Image quality | none | Size, brightness, contrast and colour means, with a local history | this repository |
 
 Images never leave the computer. The model weights are downloaded once from the
-projects' Hugging Face pages into `~/.cache/smartvision` (change with `SMARTVISION_CACHE`).
+projects' Hugging Face pages into `~/.cache/smartvision` (change with `SMARTVISION_CACHE`). Phone photos are turned
+upright from their EXIF orientation first, as a browser does, and the two X-ray pages warn when an image is in colour
+and so cannot be an X-ray.
 
 ## Run
 
@@ -33,18 +34,30 @@ streamlit run app.py               # opens http://localhost:8501
 
 | File | Role |
 |---|---|
-| `src/models.py` | Download and cache, preprocessing, calibration and decoding for the four models |
-| `src/vision.py`, `src/history.py` | Image-quality statistics and their local history |
+| `src/models.py` | Pinned download and cache, preprocessing, calibration and decoding for the four models |
+| `src/models.lock.json` | The Hugging Face commit and SHA-256 of every model file |
 | `app.py` | Streamlit dashboard |
-| `tests/` | Preprocessing, calibration, the fracture and leaf decision rules and the jersey decoder, against stand-in sessions with the released models' input and output names |
+| `tests/test_models.py` | Preprocessing, calibration, the fracture and leaf decision rules, the jersey decoder, EXIF orientation, the X-ray colour check and the SHA-256 check, against stand-in sessions with the released models' input and output names |
+| `tests/test_golden.py` | The real pinned models on fixed synthetic images must reproduce the recorded outputs (`tests/golden/expected.json`) |
+| `tools/pin_models.py`, `tools/make_golden.py` | Write the lock file and the golden outputs after a model is re-released |
 
 ```bash
 pip install -r requirements-dev.txt
 python -m pytest -q
 ```
 
-The preprocessing reproduces each project's browser demo (Pillow bilinear resizing, the same letterboxing and
-padding, the same normalisation), so the probabilities and boxes here should match those demos for the same image.
+## Reproducibility
+
+- **Pinned models.** Every model file is fixed to one Hugging Face commit and its SHA-256 in `src/models.lock.json`.
+  A file that does not match is refused, so a re-released or damaged model can never change the results silently.
+- **Golden outputs.** The `golden` CI job downloads the pinned models, runs them on fixed synthetic images and checks
+  the probabilities (to 1e-4) and boxes (to half a pixel) against `tests/golden/expected.json`. A change in the code,
+  a library version or the platform that moves any output fails the build.
+- **Same steps as the demos.** The preprocessing reproduces each project's browser demo (Pillow bilinear resizing,
+  the same letterboxing and padding, the same normalisation, EXIF orientation applied).
+
+After a model is re-released: `python3 tools/pin_models.py`, then `python3 tools/make_golden.py`, then commit both
+files.
 
 ## Limitations
 
@@ -55,6 +68,8 @@ padding, the same normalisation), so the probabilities and boxes here should mat
   datasets' validation images.
 - The jersey and leaf models were trained on small public datasets (hundreds to a few thousand images). Expect
   misses on unusual camera angles, lighting or crops.
+- The colour check only catches images that are clearly not X-rays (photos, screenshots); a greyscale image of
+  something else, or an X-ray of another body part, still gets an answer.
 - The dashboard runs one image at a time on the CPU. It is a demonstration and review tool, not a batch or clinical
   system.
 
@@ -65,7 +80,7 @@ padding, the same normalisation), so the probabilities and boxes here should mat
   author  = {Hussain, Muzammal},
   title   = {{SmartVision: a local dashboard for four trained image models (chest X-ray findings, fracture check, jersey numbers, leaf disease)}},
   year    = {2026},
-  version = {0.2.0},
+  version = {0.3.0},
   url     = {https://github.com/MHKhan50/SmartVision-AI-DeepLearning}
 }
 ```
