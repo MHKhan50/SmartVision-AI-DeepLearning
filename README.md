@@ -55,6 +55,31 @@ pip install -r requirements.txt
 streamlit run app.py               # opens http://localhost:8501
 ```
 
+## Many images at once
+
+The same models and decision rules run from the command line on files or whole folders, with results in a CSV or
+JSON file and, if asked, the activation maps and boxes saved as images:
+
+```bash
+python -m src.cli chest    scans/          --out chest.csv --overlays chest_maps/
+python -m src.cli fracture hand1.png hand2.png --out fracture.json
+python -m src.cli jersey   match_photos/   --threshold 0.35 --overlays boxes/
+python -m src.cli leaf     field_photos/   --out leaf.csv
+```
+
+Each row holds the image path and the model's answer: the calibrated probability of all 14 findings and the top
+three for the chest X-ray, the verdict ("fracture", "none" or "refer"), probability and boxes for the fracture check,
+the boxes above the threshold for jersey numbers, and the confidence level, crop and top classes for leaf disease.
+The X-ray colour check is reported for every X-ray row. An unreadable image is listed with its error and the batch
+goes on. After `pip install .` the same tool is available as `smartvision`.
+
+## Docker
+
+```bash
+docker build -t smartvision .
+docker run -p 8501:8501 -v smartvision-models:/cache smartvision   # then open http://localhost:8501
+```
+
 ## Code
 
 | File | Role |
@@ -62,7 +87,9 @@ streamlit run app.py               # opens http://localhost:8501
 | `src/models.py` | Pinned download and cache, preprocessing, calibration and decoding for the four models and the fracture detector |
 | `src/models.lock.json` | The Hugging Face commit and SHA-256 of every model file |
 | `app.py` | Streamlit dashboard |
+| `src/cli.py` | Batch command-line tool (CSV or JSON results, overlay images) |
 | `tests/test_models.py` | Preprocessing, calibration, the fracture and leaf decision rules, the jersey decoder, EXIF orientation, the X-ray colour check and the SHA-256 check, against stand-in sessions with the released models' input and output names |
+| `tests/test_cli.py` | The command-line tool on folders and files: CSV and JSON output, overlays, the colour check and a broken image in a batch |
 | `tests/test_golden.py` | The real pinned models on fixed synthetic images must reproduce the recorded outputs (`tests/golden/expected.json`) |
 | `tools/pin_models.py`, `tools/make_golden.py` | Write the lock file and the golden outputs after a model is re-released |
 
@@ -95,8 +122,8 @@ files.
   misses on unusual camera angles, lighting or crops.
 - The colour check only catches images that are clearly not X-rays (photos, screenshots); a greyscale image of
   something else, or an X-ray of another body part, still gets an answer.
-- The dashboard runs one image at a time on the CPU. It is a demonstration and review tool, not a batch or clinical
-  system.
+- Everything runs on the CPU. The dashboard takes one image at a time and the command-line tool works through a folder
+  image by image; both are research and review tools, not clinical systems.
 
 ## How to cite
 
@@ -105,7 +132,7 @@ files.
   author  = {Hussain, Muzammal},
   title   = {{SmartVision: a local dashboard for four trained image models (chest X-ray findings, fracture check, jersey numbers, leaf disease)}},
   year    = {2026},
-  version = {0.3.0},
+  version = {0.4.0},
   url     = {https://github.com/MHKhan50/SmartVision-AI-DeepLearning}
 }
 ```

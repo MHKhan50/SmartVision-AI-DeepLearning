@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "smartvision"
+version = "0.4.0"
+description = "Four trained image models (chest X-ray findings, fracture check, jersey numbers, leaf disease) in a local dashboard and a batch command-line tool."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Muzammal Hussain" }]
+dependencies = ["numpy>=1.24", "pandas>=2.0", "Pillow>=10.0", "onnxruntime>=1.17"]
+
+[project.optional-dependencies]
+dashboard = ["streamlit>=1.32,<2"]
+dev = ["pytest>=7.4"]
+
+[project.scripts]
+smartvision = "src.cli:main"
+
+[tool.setuptools]
+packages = ["src"]
+
+[tool.setuptools.package-data]
+src = ["models.lock.json"]
